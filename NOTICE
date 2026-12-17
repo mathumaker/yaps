@@ -1,0 +1,89 @@
+YAPS (Yet Another PDF Scanner)
+Copyright 2026 YAPS Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+================================================================================
+Third-Party Open-Source Software & Attributions
+================================================================================
+
+Android, JVM & Desktop Dependencies
+--------------------------------------------------------------------------------
+- AndroidX / Jetpack (core-ktx, activity-compose, lifecycle, navigation-compose,
+  datastore-preferences, documentfile, exifinterface, CameraX 1.4.2, Compose BOM
+  2025.05.01, material-icons-extended, Compose UI Test, AndroidX Test, Espresso)
+  https://source.android.com | Apache License 2.0
+- Kotlin Standard Library, kotlinx.coroutines, kotlinx.serialization
+  https://kotlinlang.org | Apache License 2.0
+- KSP (Kotlin Symbol Processing)
+  https://github.com/google/ksp | Apache License 2.0
+- JetBrains Compose Multiplatform & AndroidX Lifecycle Multiplatform (incl. Skiko)
+  https://github.com/JetBrains/compose-multiplatform | Apache License 2.0
+- Dagger & Hilt (plus javax.inject)
+  https://dagger.dev | Apache License 2.0
+- Coil (coil-compose 3.1.0)
+  https://coil-kt.github.io/coil | Apache License 2.0
+- OpenCV (org.opencv:opencv 4.14.0 for Android)
+  https://opencv.org | Apache License 2.0
+- OpenPnP OpenCV JVM bindings (org.openpnp:opencv 4.9.0-0 for Desktop)
+  https://github.com/openpnp/opencv | Apache License 2.0 (OpenCV) / BSD-3-Clause
+- Apache PDFBox 3.0.4 (JVM test validation only)
+  https://pdfbox.apache.org | Apache License 2.0
+- PdfBox-Android 2.0.27.0 by Tom Roush (Android instrumented test validation only)
+  https://github.com/TomRoush/PdfBox-Android | Apache License 2.0
+- Google Truth (test dependency)
+  https://truth.dev | Apache License 2.0
+- Robolectric (test dependency)
+  https://robolectric.org | MIT License
+- JUnit 4 (test dependency)
+  https://junit.org/junit4 | Eclipse Public License 1.0
+
+Native C++ Libraries & Build/Runtime Tooling
+--------------------------------------------------------------------------------
+- libjpeg-turbo 3.1.2 (optionally linked statically into Windows yaps_native.dll)
+  https://libjpeg-turbo.org | IJG License / Modified (3-clause) BSD License / zlib License
+  This software is based in part on the work of the Independent JPEG Group.
+- FreeBSD msun `s_cbrtf.c` algorithm (referenced in desktop/engine/native/fast_math.cpp)
+  Copyright (C) 1993 by Sun Microsystems, Inc. / The FreeBSD Project | BSD-2-Clause
+- NASM 2.16.03 (build-time assembler for libjpeg-turbo SIMD on Windows)
+  https://www.nasm.us | BSD-2-Clause
+- OpenCL (optional runtime-loaded GPU driver API on Windows, via OpenCL.dll)
+  https://www.khronos.org/opencl
+- Android SDK Platform Tools (`adb`, invoked externally for optional USB PC Link)
+  https://developer.android.com/tools/releases/platform-tools | Apache License 2.0
+- Gradle Wrapper, Android Gradle Plugin, Android NDK, CMake, MinGW-w64
+  Used to build the Android and Windows targets.
+
+Referenced Open-Source Projects (Algorithms & Patterns)
+--------------------------------------------------------------------------------
+YAPS includes clean-room implementations informed by concepts from these
+permissively licensed open-source projects (no GPL/AGPL code is incorporated):
+- makeacopy by Christian Kierdorf (Apache License 2.0)
+  https://github.com/egdels/makeacopy
+  (One-Euro corner smoothing, streaming PDF 1.7 writer concepts, Zhang & He
+  projective aspect estimation, edge-snap gradient normal refinement,
+  sliding-column-sum Sauvola thresholding, curved dewarp mesh concepts)
+- ImageToolbox by T8RIN (Apache License 2.0)
+  https://github.com/T8RIN/ImageToolbox
+  (SAF DocumentFile persistence/recovery patterns, multi-channel contour concepts)
+- OSS-DocumentScanner C++ OpenCV core (MIT License)
+  https://github.com/ossappscollective/OSS-DocumentScanner
+  (C++ OpenCV document enhancement transform concepts)
+
+Published Algorithms & Standards Referenced in Code
+--------------------------------------------------------------------------------
+- Casiez, Roussel & Vogel (CHI 2012) — One-Euro Filter
+- Zhang & He (2006) — Planar rectangle aspect ratio from perspective
+- Criminisi, Reid & Zisserman (1999) — Metric vanishing-line geometry
+- Criminisi, Pérez & Toyama (2004) — Exemplar-based image inpainting
+- Jung et al. (ACCV 2018) — Local water-filling shadow removal
+- Sauvola & Pietikäinen (2000); Khurshid et al. (NICK, 2009) — Adaptive binarization
+- Otsu (1979) — Global adaptive thresholding
+- Catmull & Rom (1974); Keys (1981) — C1 Catmull-Rom (A = -0.5) cubic interpolation
+- Coons (1967) — Coons surface patches
+- Telea (2004) — Fast Marching Method image inpainting
+- van Herk (1992); Gil & Werman (1993) — O(1) 1D sliding morphological filters
+- Akinlar & Topal (2011) — EDLines-inspired line segment extraction
+- Sutherland & Hodgman (1974) — Convex polygon clipping
+- ITU-T Rec. T.4 / T.6 — CCITT Group 4 bi-level facsimile compression
+- ISO 32000-1 — PDF 1.7 file format specification

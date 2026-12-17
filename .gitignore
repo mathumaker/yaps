@@ -1,0 +1,51 @@
+# Reference open-source clones (local analysis only — not committed)
+reference_repos/
+
+# Android / Gradle build artifacts
+.gradle/
+.cxx/
+**/.cxx/
+build/
+**/build/
+local.properties
+*.iml
+.idea/
+.DS_Store
+Thumbs.db
+captures/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.log
+*.hprof
+
+.kotlin/
+Stitch/
+design_export/
+
+# AI agent / local scratch / internal planning docs (kept locally, not published)
+.claude/
+.gemini/
+AGENTS.md
+CLAUDE.md
+docs/ALGORITHMS_RESEARCH.md
+docs/EXECUTION_PLAN.md
+docs/OSS_ANALYSIS.md
+docs/PC_LINK_DESIGN.md
+docs/SESSION_HANDOFF.md
+docs/SPEC.md
+docs/STITCH_UI_PROMPT.md
+docs/WAVE10_TRACKER.md
+
+# Secrets & release signing — never commit (see docs/PUBLISHING.md)
+keystore.properties
+google-services.json
+.env
+.env.*
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
