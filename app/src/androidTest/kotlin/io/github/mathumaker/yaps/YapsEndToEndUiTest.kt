@@ -96,14 +96,16 @@ class YapsEndToEndUiTest {
                 composeRule.onNodeWithTag("scanner_viewport_frame_overlay").assertIsDisplayed()
             }
             composeRule.onNodeWithTag("scanner_tap_anywhere_pill").assertIsDisplayed()
-            composeRule.onNodeWithText("Tap preview: ON").assertIsDisplayed()
-            // Toggle Tap-Anywhere OFF -> verify surface hidden -> toggle back ON!
+            composeRule.onNodeWithText("Tap: Capture").assertIsDisplayed()
+            // Toggle Preview Tap Action to Focus -> verify focus surface active -> toggle back to Capture!
             composeRule.onNodeWithTag("scanner_tap_anywhere_pill").performClick()
-            composeRule.waitUntil(timeoutMillis = 5_000) { hasText("Tap preview: OFF") }
+            composeRule.waitUntil(timeoutMillis = 5_000) {
+                hasText("Tap: Focus") && hasTag("scanner_tap_focus_surface")
+            }
             assertThat(hasTag("scanner_tap_anywhere_surface")).isFalse()
             composeRule.onNodeWithTag("scanner_tap_anywhere_pill").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) {
-                hasText("Tap preview: ON") && hasTag("scanner_tap_anywhere_surface")
+                hasText("Tap: Capture") && hasTag("scanner_tap_anywhere_surface")
             }
 
             if (hasText("Torch")) {
@@ -156,9 +158,13 @@ class YapsEndToEndUiTest {
             composeRule.waitUntil(timeoutMillis = 15_000) { hasTag("editor_tab_CROP") }
             composeRule.onNodeWithText("1 / 2").assertIsDisplayed()
 
-            // 5. Tab 2: Refine (Long-press Re-scan popup + Single Finger Scope Guard + Multi-Edit Prompt!)
+            // 5. Tab 2: Refine (Verify Delete tool & no placeholders, Long-press popup, Single Finger Guard)
             composeRule.onNodeWithTag("editor_tab_REFINE").performClick()
             composeRule.waitUntil(timeoutMillis = 8_000) { hasTag("refine_tool_finger_remove") }
+            composeRule.onNodeWithTag("refine_tool_isolate_content").assertIsDisplayed()
+            composeRule.onNodeWithTag("refine_tool_delete").assertIsDisplayed()
+            assertThat(hasTag("refine_tool_deglare")).isFalse()
+            assertThat(hasTag("refine_tool_creases")).isFalse()
             // Long-press Refine image opens Re-scan popup
             composeRule.onNodeWithTag("refine_active_canvas").performTouchInput { longClick() }
             composeRule.waitUntil(timeoutMillis = 5_000) {
@@ -216,10 +222,11 @@ class YapsEndToEndUiTest {
             composeRule.waitUntil(timeoutMillis = 3_000) { !hasText("Scroll mode", substring = true) }
             composeRule.onNodeWithTag("refine_batch_cancel_btn").performClick()
 
-            // 6. Tab 3: Filters (Repeated Deshadow toggles ON->OFF->ON + filter cycling A->B->A + Apply All)
+            // 6. Tab 3: Filters (Repeated Deshadow toggles ON->OFF->ON + filter cycling A->B->A + Apply All + Delete btn)
             composeRule.onNodeWithTag("editor_tab_FILTERS").performClick()
             composeRule.waitUntil(timeoutMillis = 8_000) { hasTag("filters_apply_all_btn") }
             composeRule.onNodeWithTag("filters_deshadow_toggle").assertIsDisplayed()
+            composeRule.onNodeWithTag("filters_delete_btn").assertIsDisplayed()
             assertThat(hasTag("filter_card_DEEP_DESHADOW")).isFalse()
             // Toggle Deshadow ON -> OFF -> ON to verify cached states always refresh the preview
             composeRule.onNodeWithTag("filters_deshadow_toggle").performClick()
@@ -262,8 +269,7 @@ class YapsEndToEndUiTest {
             composeRule.onNodeWithText("Magic Color").assertIsDisplayed()
             composeRule.onNodeWithTag("filters_apply_all_btn").performClick()
 
-            // 7. Tab 4: Arrange (1 / 2 / 3 column toggle). Long-press = pick up & move ONLY:
-            // the Re-scan popup must NOT open here any more (Wave 10).
+            // 7. Tab 4: Arrange (1 / 2 / 3 column toggle, double-tap to Filters, long-press move only)
             composeRule.onNodeWithTag("editor_tab_ARRANGE").performClick()
             composeRule.waitUntil(timeoutMillis = 8_000) { hasTag("arrange_cols_2") }
             composeRule.onNodeWithTag("arrange_cols_2").performClick()
@@ -271,6 +277,17 @@ class YapsEndToEndUiTest {
             composeRule.onNodeWithContentDescription("Page 1").performTouchInput { longClick() }
             composeRule.waitForIdle()
             assertThat(hasTag("page_action_popup")).isFalse()
+            // Double-tap Page 2 in Arrange -> sets Page 2 active and opens Filters tab!
+            composeRule.onNodeWithContentDescription("Page 2").performTouchInput {
+                click()
+                advanceEventTime(60L)
+                click()
+            }
+            composeRule.waitUntil(timeoutMillis = 8_000) {
+                hasTag("filters_apply_all_btn") && hasText("2 / 2")
+            }
+            composeRule.onNodeWithTag("editor_tab_ARRANGE").performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000) { hasTag("arrange_cols_3") }
 
             // 8. Tab 5: Export (Size Comparison + 4 Profiles + Real Streaming PDF Export + Overwrite Prompt!)
             composeRule.onNodeWithTag("editor_tab_EXPORT").performClick()
@@ -320,6 +337,7 @@ class YapsEndToEndUiTest {
             }
             composeRule.onNodeWithTag("editor_exit_cancel_btn").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) { !hasTag("editor_exit_dialog") }
+            composeRule.waitForIdle()
 
             composeRule.onNodeWithTag("editor_back_btn").performClick()
             composeRule.waitUntil(timeoutMillis = 5_000) { hasTag("editor_exit_save_scanner_btn") }

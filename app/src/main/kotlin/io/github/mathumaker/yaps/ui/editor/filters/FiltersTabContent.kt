@@ -26,6 +26,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.WbSunny
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -268,18 +269,18 @@ fun FiltersTabContent(
                     .padding(top = 10.dp, bottom = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                // Row 1: Intensity slider + independent Deshadow toggle + Apply to All pill
+                // Row 1: Intensity slider + independent Deshadow toggle + Apply to All + Delete page
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     Row(
                         modifier = Modifier.weight(1f),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
                         Text(
                             text = "Intensity",
@@ -337,7 +338,7 @@ fun FiltersTabContent(
                             .testTag("filters_deshadow_toggle"),
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                         ) {
@@ -371,8 +372,27 @@ fun FiltersTabContent(
                             text = "All",
                             style = MaterialTheme.typography.labelSmall,
                             color = YapsColors.OnStudio,
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp),
                         )
+                    }
+
+                    Surface(
+                        onClick = { callbacks.onSoftDeletePage(currentPage.pageId) },
+                        shape = CircleShape,
+                        color = YapsColors.StudioElevated,
+                        border = BorderStroke(1.dp, YapsColors.Danger.copy(alpha = 0.45f)),
+                        modifier = Modifier
+                            .size(30.dp)
+                            .testTag("filters_delete_btn"),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Outlined.Delete,
+                                contentDescription = "Delete page",
+                                tint = YapsColors.Danger,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
                     }
                 }
 

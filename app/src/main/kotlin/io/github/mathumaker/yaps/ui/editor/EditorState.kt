@@ -43,6 +43,7 @@ data class EditorUiState(
     val resolvedThumbFiles: Map<String, File> = emptyMap(),
     val showAllCandidateBoxes: Boolean = true,
     val showPerspectiveGrid: Boolean = true,
+    val cropCornerAutoZoom: Boolean = true,
     val edgeSnapHapticsEnabled: Boolean = true,
     val snapFields: Map<String, SnapTargetField> = emptyMap(),
     val fingerReviewBatchMode: Boolean = false,
@@ -96,6 +97,7 @@ interface RefineTabCallbacks {
     fun onSaveMaskAndInpaint(pageId: String, maskBitmap: Bitmap, method: FingerRemovalMethod)
     fun onSaveBatchMaskDraft(pageId: String, maskBitmap: Bitmap)
     fun onApplyBatchFingerRemoval()
+    fun onSoftDeletePage(pageId: String)
     suspend fun loadRefinePreviewBitmap(page: PageEntry, applyInpainting: Boolean): Bitmap?
     suspend fun loadMaskForPage(page: PageEntry): Bitmap?
 }
@@ -107,6 +109,7 @@ interface FiltersTabCallbacks {
     fun onUpdateFilterAdjustments(pageId: String, intensity: Float, contrast: Float, brightness: Float)
     fun onApplyFilterToAll(filterConfig: FilterConfig)
     fun onApplyDeshadowToAll(enabled: Boolean)
+    fun onSoftDeletePage(pageId: String)
     suspend fun loadPreFilterBitmapForFilters(page: PageEntry): Bitmap?
     suspend fun renderLiveFilterBitmap(basePreFilterBitmap: Bitmap, config: FilterConfig): Bitmap
     fun peekCachedFilteredPreview(page: PageEntry, overrideFilter: FilterConfig? = null): Bitmap?
@@ -123,6 +126,7 @@ interface ArrangeTabCallbacks {
     fun onClearSelection()
     fun onReorderPages(orderedPageIds: List<String>)
     fun onSoftDeleteSelected()
+    fun onOpenPageInFilters(pageId: String)
 }
 
 interface ExportTabCallbacks {

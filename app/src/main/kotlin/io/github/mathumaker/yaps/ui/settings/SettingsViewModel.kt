@@ -107,6 +107,12 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
+    fun setCropCornerAutoZoom(enabled: Boolean) {
+        viewModelScope.launch {
+            settingsRepository.setCropCornerAutoZoom(enabled)
+        }
+    }
+
     fun setEdgeSnapHaptics(enabled: Boolean) {
         viewModelScope.launch {
             settingsRepository.setEdgeSnapHapticsEnabled(enabled)

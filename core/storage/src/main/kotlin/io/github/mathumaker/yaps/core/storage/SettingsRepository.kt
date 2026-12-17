@@ -167,6 +167,12 @@ class SettingsRepository(
         }
     }
 
+    suspend fun setCropCornerAutoZoom(enabled: Boolean) {
+        dataStore.edit { prefs ->
+            prefs[Keys.CROP_CORNER_AUTO_ZOOM] = enabled
+        }
+    }
+
     suspend fun setEdgeSnapHapticsEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
             prefs[Keys.EDGE_SNAP_HAPTICS_ENABLED] = enabled
@@ -234,6 +240,7 @@ class SettingsRepository(
             defaultTorchMode = torchMode,
             prewarmCropsDuringScan = this[Keys.PREWARM_CROPS_DURING_SCAN] ?: true,
             showPerspectiveGrid = this[Keys.SHOW_PERSPECTIVE_GRID] ?: true,
+            cropCornerAutoZoom = this[Keys.CROP_CORNER_AUTO_ZOOM] ?: true,
             edgeSnapHapticsEnabled = this[Keys.EDGE_SNAP_HAPTICS_ENABLED] ?: true,
             defaultFingerMethod = fingerMethod,
             hardwareAccelerationEnabled = this[Keys.HARDWARE_ACCELERATION_ENABLED] ?: true,
@@ -250,6 +257,7 @@ class SettingsRepository(
         val DEFAULT_TORCH_MODE = stringPreferencesKey("default_torch_mode")
         val PREWARM_CROPS_DURING_SCAN = booleanPreferencesKey("prewarm_crops_during_scan")
         val SHOW_PERSPECTIVE_GRID = booleanPreferencesKey("show_perspective_grid")
+        val CROP_CORNER_AUTO_ZOOM = booleanPreferencesKey("crop_corner_auto_zoom")
         val EDGE_SNAP_HAPTICS_ENABLED = booleanPreferencesKey("edge_snap_haptics_enabled")
         val DEFAULT_FINGER_METHOD = stringPreferencesKey("default_finger_method")
         val HARDWARE_ACCELERATION_ENABLED = booleanPreferencesKey("hardware_acceleration_enabled")

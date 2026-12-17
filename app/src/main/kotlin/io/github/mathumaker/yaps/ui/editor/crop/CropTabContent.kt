@@ -301,6 +301,7 @@ fun CropTabContent(
                             snapField = snapField,
                             showAllCandidateBoxes = state.showAllCandidateBoxes,
                             showPerspectiveGrid = state.showPerspectiveGrid,
+                            cropCornerAutoZoom = state.cropCornerAutoZoom,
                             edgeSnapHapticsEnabled = state.edgeSnapHapticsEnabled,
                             isCurveMode = isActiveCard && isCurveMode,
                             onDragStateChanged = { dragging, cornerMode ->
@@ -572,6 +573,7 @@ private fun CropPageInteractiveCard(
     snapField: SnapTargetField,
     showAllCandidateBoxes: Boolean,
     showPerspectiveGrid: Boolean,
+    cropCornerAutoZoom: Boolean,
     edgeSnapHapticsEnabled: Boolean,
     isCurveMode: Boolean,
     onDragStateChanged: (dragging: Boolean, cornerMode: Boolean) -> Unit,
@@ -686,8 +688,9 @@ private fun CropPageInteractiveCard(
     }
 
     val isCornerDragging = dragTarget is CropDragTarget.Corner
+    val isCornerPinning = isCornerDragging && cropCornerAutoZoom
     val cornerCenterProgress by animateFloatAsState(
-        targetValue = if (isCornerDragging) 1f else 0f,
+        targetValue = if (isCornerPinning) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.86f, stiffness = 520f),
         label = "cornerCenterProgress",
     )
@@ -737,7 +740,7 @@ private fun CropPageInteractiveCard(
     val zoomScale: Float
     val zoomTx: Float
     val zoomTy: Float
-    if ((isCornerDragging || cornerCenterProgress > 0.001f) &&
+    if ((isCornerPinning || cornerCenterProgress > 0.001f) &&
         containerSize.width > 0 && containerSize.height > 0 && imageRect.width > 1f
     ) {
         val cx = containerSize.width * 0.5f
@@ -838,6 +841,7 @@ private fun CropPageInteractiveCard(
     val latestMesh by rememberUpdatedState(activeMesh)
     val latestRotation by rememberUpdatedState(normRotation)
     val latestImageRect by rememberUpdatedState(imageRect)
+    val latestCropCornerAutoZoom by rememberUpdatedState(cropCornerAutoZoom)
     val latestHapticsEnabled by rememberUpdatedState(edgeSnapHapticsEnabled)
     val latestCurveMode by rememberUpdatedState(isCurveMode)
     val latestZoomScale by rememberUpdatedState(zoomScale)
@@ -1060,7 +1064,7 @@ private fun CropPageInteractiveCard(
                             }
                             snapLockState = SnapLockState.FREE
                             lockedEdgeIndex = -1
-                            latestOnDragChanged(true, true)
+                            latestOnDragChanged(true, latestCropCornerAutoZoom)
                             SnapHapticsHelper.triggerCornerGrabTick(view, latestHapticsEnabled)
                         }
 
@@ -1494,7 +1498,7 @@ private fun CropPageInteractiveCard(
                     }
                     curvedPath.close()
 
-                    if (!isCornerDragging) {
+                    if (!isCornerPinning) {
                         drawPath(
                             path = curvedPath,
                             color = activeColor.copy(alpha = 0.06f),
@@ -1513,7 +1517,7 @@ private fun CropPageInteractiveCard(
                         meshScreen(0f, 1f),
                     )
 
-                    if (isCornerDragging) {
+                    if (isCornerPinning) {
                         val cIdx = (dragTarget as CropDragTarget.Corner).cornerIndex
                         drawCornerPrecisionReticle(center = activePts[cIdx], accentColor = activeColor)
                     } else {
@@ -1568,8 +1572,8 @@ private fun CropPageInteractiveCard(
                             cols = 6,
                             rows = 8,
                         )
-                        val hGridColor = activeColor.copy(alpha = if (isCornerDragging) 0.42f else 0.58f)
-                        val vGridColor = activeColor.copy(alpha = if (isCornerDragging) 0.24f else 0.34f)
+                        val hGridColor = activeColor.copy(alpha = if (isCornerPinning) 0.42f else 0.58f)
+                        val vGridColor = activeColor.copy(alpha = if (isCornerPinning) 0.24f else 0.34f)
                         val hGridStroke = 1.25.dp.toPx()
                         val vGridStroke = 0.75.dp.toPx()
                         for (seg in grid.verticalLines) {
@@ -1600,7 +1604,7 @@ private fun CropPageInteractiveCard(
                         lineTo(activePts[3].x, activePts[3].y)
                         close()
                     }
-                    if (!isCornerDragging) {
+                    if (!isCornerPinning) {
                         drawPath(
                             path = activePath,
                             color = activeColor.copy(alpha = 0.06f),
@@ -1623,7 +1627,7 @@ private fun CropPageInteractiveCard(
                     }
 
                     // 5. Corner Precision '+' Reticle OR Standard Handles
-                    if (isCornerDragging) {
+                    if (isCornerPinning) {
                         val cIdx = (dragTarget as CropDragTarget.Corner).cornerIndex
                         drawCornerPrecisionReticle(center = activePts[cIdx], accentColor = activeColor)
                     } else {

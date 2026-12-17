@@ -412,6 +412,7 @@ class ProjectRepository(
         width: Int,
         height: Int,
         intrinsics: CameraIntrinsics? = null,
+        insertAtIndex: Int? = null,
     ): PageEntry {
         return addSourceFiles(
             projectId = projectId,
@@ -425,12 +426,14 @@ class ProjectRepository(
                     intrinsics = intrinsics,
                 ),
             ),
+            insertAtIndex = insertAtIndex,
         ).first()
     }
 
     suspend fun addSourceFiles(
         projectId: String,
         items: List<SourceCaptureInput>,
+        insertAtIndex: Int? = null,
     ): List<PageEntry> = withContext(ioDispatcher) {
         if (items.isEmpty()) return@withContext emptyList()
         val masterUri = requireAccessibleMasterUri()
@@ -504,15 +507,37 @@ class ProjectRepository(
                 )
             }
 
+            val (mergedPages, finalizedCreated) = mergeCreatedPages(current, createdEntries, insertAtIndex)
             val updated = current.copy(
                 updatedAt = nowIso(),
-                pages = current.pages + createdEntries,
+                pages = mergedPages,
             )
             writeManifestToDisk(masterUri, folderName, updated)
             flowFor(projectId).value = updated
             notifyProjectsInvalidated()
-            createdEntries
+            finalizedCreated
         }
+    }
+
+    private fun mergeCreatedPages(
+        current: ProjectManifest,
+        createdEntries: List<PageEntry>,
+        insertAtIndex: Int?,
+    ): Pair<List<PageEntry>, List<PageEntry>> {
+        if (insertAtIndex == null || insertAtIndex < 0) {
+            return (current.pages + createdEntries) to createdEntries
+        }
+        val existingActive = current.activePages()
+        val existingDeleted = current.deletedPages()
+        val clampedIdx = insertAtIndex.coerceIn(0, existingActive.size)
+        val mergedActive = ArrayList<PageEntry>(existingActive.size + createdEntries.size).apply {
+            addAll(existingActive.subList(0, clampedIdx))
+            addAll(createdEntries)
+            addAll(existingActive.subList(clampedIdx, existingActive.size))
+        }
+        val reindexedActive = mergedActive.mapIndexed { idx, entry -> entry.copy(order = idx) }
+        val updatedCreated = reindexedActive.subList(clampedIdx, clampedIdx + createdEntries.size)
+        return (reindexedActive + existingDeleted) to updatedCreated
     }
 
     /**
@@ -648,6 +673,7 @@ class ProjectRepository(
     suspend fun importImageUris(
         projectId: String,
         uris: List<Uri>,
+        insertAtIndex: Int? = null,
     ): List<PageEntry> = withContext(ioDispatcher) {
         if (uris.isEmpty()) return@withContext emptyList()
         val masterUri = requireAccessibleMasterUri()
@@ -722,14 +748,15 @@ class ProjectRepository(
                     nextOrder++
                 }
 
+                val (mergedPages, finalizedCreated) = mergeCreatedPages(current, createdEntries, insertAtIndex)
                 val updated = current.copy(
                     updatedAt = nowIso(),
-                    pages = current.pages + createdEntries,
+                    pages = mergedPages,
                 )
                 writeManifestToDisk(masterUri, folderName, updated)
                 flowFor(projectId).value = updated
                 notifyProjectsInvalidated()
-                createdEntries
+                finalizedCreated
             }
         } finally {
             importScratchDir.deleteRecursively()

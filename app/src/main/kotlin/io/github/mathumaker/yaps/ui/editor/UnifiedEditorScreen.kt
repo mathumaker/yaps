@@ -27,6 +27,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material3.AlertDialog
@@ -95,6 +96,7 @@ fun UnifiedEditorScreen(
     initialPageId: String,
     onBackToHome: () -> Unit,
     onBackToScanner: (String) -> Unit,
+    onInsertAtScanner: (projectId: String, insertAtIndex: Int) -> Unit = { _, _ -> },
     onRescanPage: (projectId: String, pageId: String) -> Unit,
     onDiscardExit: () -> Unit,
     viewModel: EditorViewModel = hiltViewModel(),
@@ -307,6 +309,13 @@ fun UnifiedEditorScreen(
                     EditTab.ARRANGE -> ArrangeTabContent(
                         state = state,
                         callbacks = viewModel,
+                        scannerAvailable = scannerAvailable,
+                        onInsertAtIndex = { insertIdx ->
+                            viewModel.flushPendingCommitsAndExit {
+                                exitingToScanner = true
+                                onInsertAtScanner(projectId, insertIdx)
+                            }
+                        },
                         onLongPressPage = {},
                         onDismissPageActionPopup = { pageActionTargetId = null },
                     )
@@ -423,6 +432,30 @@ fun UnifiedEditorScreen(
                                 Text(
                                     text = "Re-scan",
                                     style = MaterialTheme.typography.labelLarge,
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    pageActionTargetId = null
+                                    viewModel.onSoftDeletePage(targetId)
+                                },
+                                shape = RoundedCornerShape(6.dp),
+                                border = BorderStroke(1.dp, YapsColors.Danger.copy(alpha = 0.65f)),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("page_action_delete_btn"),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Outlined.Delete,
+                                    contentDescription = null,
+                                    tint = YapsColors.Danger,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Delete page",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = YapsColors.Danger,
                                 )
                             }
                         }

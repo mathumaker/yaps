@@ -211,13 +211,49 @@ fun SettingsScreen(
 
                     HairlineDivider(modifier = Modifier.fillMaxWidth())
 
-                    SettingsToggleRow(
-                        title = "Tap Anywhere to Capture",
-                        subtitle = "Tap anywhere outside buttons on the scanner screen to take a shot.",
-                        checked = settings.tapAnywhereToCapture,
-                        onCheckedChange = viewModel::setTapAnywhereToCapture,
-                        testTag = "settings_tap_anywhere_toggle",
-                    )
+                    // Preview Tap Action Selector (Tap to Capture vs Tap to Focus)
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = "Preview Tap Action",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Choose whether tapping the camera preview captures a photo or focuses on that spot.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            SegmentedOptionChip(
+                                label = "Tap to Capture",
+                                selected = settings.tapAnywhereToCapture,
+                                onClick = { viewModel.setTapAnywhereToCapture(true) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_tap_action_capture"),
+                            )
+                            SegmentedOptionChip(
+                                label = "Tap to Focus",
+                                selected = !settings.tapAnywhereToCapture,
+                                onClick = { viewModel.setTapAnywhereToCapture(false) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("settings_tap_action_focus"),
+                            )
+                        }
+                    }
 
                     HairlineDivider(modifier = Modifier.fillMaxWidth())
 
@@ -317,6 +353,16 @@ fun SettingsScreen(
                         checked = settings.showPerspectiveGrid,
                         onCheckedChange = viewModel::setShowPerspectiveGrid,
                         testTag = "settings_perspective_grid_toggle",
+                    )
+
+                    HairlineDivider(modifier = Modifier.fillMaxWidth())
+
+                    SettingsToggleRow(
+                        title = "Corner Auto-Zoom",
+                        subtitle = "Zoom to 3× and pin the corner under a center reticle while dragging corners.",
+                        checked = settings.cropCornerAutoZoom,
+                        onCheckedChange = viewModel::setCropCornerAutoZoom,
+                        testTag = "settings_crop_corner_zoom_toggle",
                     )
 
                     HairlineDivider(modifier = Modifier.fillMaxWidth())

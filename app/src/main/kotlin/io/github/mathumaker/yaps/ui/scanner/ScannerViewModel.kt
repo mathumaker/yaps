@@ -46,11 +46,17 @@ import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 
+data class ScannerEditorDestination(
+    val projectId: String,
+    val focusPageId: String = "",
+)
+
 data class ScannerUiState(
     val projectId: String = "",
     val projectName: String = "",
     val replacePageId: String = "",
     val replacePageNumber: Int = 0,
+    val insertAtIndex: Int = -1,
     val torchMode: TorchMode = TorchMode.AUTO,
     val continuousScanningEnabled: Boolean = true,
     val tapAnywhereToCapture: Boolean = true,
@@ -74,6 +80,7 @@ data class ScannerUiState(
     val statusBanner: String? = null,
 ) {
     val isRescanMode: Boolean get() = replacePageId.isNotBlank()
+    val isInsertMode: Boolean get() = !isRescanMode && insertAtIndex >= 0
 }
 
 @HiltViewModel
@@ -88,8 +95,8 @@ class ScannerViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(ScannerUiState())
     val uiState: StateFlow<ScannerUiState> = _uiState.asStateFlow()
 
-    private val _navigateToEditor = MutableSharedFlow<String>(extraBufferCapacity = 4)
-    val navigateToEditor: SharedFlow<String> = _navigateToEditor.asSharedFlow()
+    private val _navigateToEditor = MutableSharedFlow<ScannerEditorDestination>(extraBufferCapacity = 4)
+    val navigateToEditor: SharedFlow<ScannerEditorDestination> = _navigateToEditor.asSharedFlow()
 
     private val _rescanCompleted = MutableSharedFlow<String>(extraBufferCapacity = 4)
     val rescanCompleted: SharedFlow<String> = _rescanCompleted.asSharedFlow()
@@ -108,6 +115,9 @@ class ScannerViewModel @Inject constructor(
     private var settingsJob: Job? = null
     private var boundProjectId: String = ""
     private var boundReplacePageId: String = ""
+    private var boundInsertAtIndex: Int = -1
+    @Volatile
+    private var nextInsertIndex: Int = -1
     private var initialPageCountResolved = false
     @Volatile
     private var latestManifestActiveCount: Int = 0
@@ -122,7 +132,8 @@ class ScannerViewModel @Inject constructor(
     private val captureQueue = CaptureCommitQueue(
         scope = viewModelScope,
         commitRegularBatch = { projectId, items ->
-            projectRepository.addSourceFiles(
+            val targetInsertIdx = nextInsertIndex.takeIf { it >= 0 }
+            val entries = projectRepository.addSourceFiles(
                 projectId = projectId,
                 items = items.map { item ->
                     SourceCaptureInput(
@@ -134,7 +145,12 @@ class ScannerViewModel @Inject constructor(
                         intrinsics = item.intrinsics,
                     )
                 },
+                insertAtIndex = targetInsertIdx,
             )
+            if (targetInsertIdx != null && entries.isNotEmpty()) {
+                nextInsertIndex = targetInsertIdx + entries.size
+            }
+            entries
         },
         commitRescan = { item ->
             projectRepository.replacePageWithSourceFile(
@@ -199,17 +215,26 @@ class ScannerViewModel @Inject constructor(
         }
     }
 
-    fun bindProject(projectId: String, replacePageId: String = "") {
+    fun bindProject(projectId: String, replacePageId: String = "", insertAtIndex: Int = -1) {
         if (projectId.isBlank()) return
-        if (projectId == boundProjectId && replacePageId == boundReplacePageId) return
+        val normalizedInsert = if (replacePageId.isBlank() && insertAtIndex >= 0) insertAtIndex else -1
+        if (projectId == boundProjectId &&
+            replacePageId == boundReplacePageId &&
+            normalizedInsert == boundInsertAtIndex
+        ) {
+            return
+        }
         boundProjectId = projectId
         boundReplacePageId = replacePageId
+        boundInsertAtIndex = normalizedInsert
+        nextInsertIndex = normalizedInsert
         initialPageCountResolved = false
         _uiState.update {
             it.copy(
                 projectId = projectId,
                 replacePageId = replacePageId,
                 replacePageNumber = 0,
+                insertAtIndex = normalizedInsert,
             )
         }
 
@@ -532,7 +557,8 @@ class ScannerViewModel @Inject constructor(
         val projectId = stateNow.projectId.ifBlank { boundProjectId }
         if (projectId.isBlank() || stateNow.isExiting || stateNow.isFlushingSaves) return
         if (stateNow.pendingSaveCount == 0 && !captureQueue.hasPendingWork() && stateNow.capturedCount > 0) {
-            _navigateToEditor.tryEmit(projectId)
+            val focusId = if (stateNow.isInsertMode) stateNow.sessionCapturedPageIds.firstOrNull().orEmpty() else ""
+            _navigateToEditor.tryEmit(ScannerEditorDestination(projectId, focusId))
             return
         }
         viewModelScope.launch {
@@ -544,8 +570,10 @@ class ScannerViewModel @Inject constructor(
             } finally {
                 _uiState.update { it.copy(isFlushingSaves = false) }
             }
-            if (_uiState.value.capturedCount > 0 && !_uiState.value.isExiting) {
-                _navigateToEditor.tryEmit(projectId)
+            val latest = _uiState.value
+            if (latest.capturedCount > 0 && !latest.isExiting) {
+                val focusId = if (latest.isInsertMode) latest.sessionCapturedPageIds.firstOrNull().orEmpty() else ""
+                _navigateToEditor.tryEmit(ScannerEditorDestination(projectId, focusId))
             }
         }
     }
@@ -711,8 +739,12 @@ class ScannerViewModel @Inject constructor(
                     return@launch
                 }
 
+                val targetInsertIdx = nextInsertIndex.takeIf { it >= 0 }
                 val imported = withContext(Dispatchers.IO + NonCancellable) {
-                    projectRepository.importImageUris(projectId, uris)
+                    projectRepository.importImageUris(projectId, uris, insertAtIndex = targetInsertIdx)
+                }
+                if (targetInsertIdx != null && imported.isNotEmpty()) {
+                    nextInsertIndex = targetInsertIdx + imported.size
                 }
                 withContext(NonCancellable) {
                     if (_uiState.value.prewarmCropsDuringScan) {
@@ -737,7 +769,8 @@ class ScannerViewModel @Inject constructor(
                     !_uiState.value.showExitDialog &&
                     !_uiState.value.isExiting
                 ) {
-                    _navigateToEditor.tryEmit(projectId)
+                    val focusId = if (_uiState.value.isInsertMode) imported.first().pageId else ""
+                    _navigateToEditor.tryEmit(ScannerEditorDestination(projectId, focusId))
                 }
             } catch (e: Exception) {
                 if (e is CancellationException) throw e

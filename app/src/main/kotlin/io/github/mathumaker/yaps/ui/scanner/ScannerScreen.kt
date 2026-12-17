@@ -13,6 +13,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
+import androidx.camera.core.FocusMeteringAction
 import androidx.camera.core.ImageAnalysis
 import androidx.camera.core.ImageCapture
 import androidx.camera.core.ImageCaptureException
@@ -56,6 +57,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.filled.FlashlightOn
 import androidx.compose.material.icons.outlined.CameraAlt
+import androidx.compose.material.icons.outlined.CenterFocusWeak
 import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.PhotoLibrary
 import androidx.compose.material.icons.outlined.TouchApp
@@ -127,6 +129,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -140,8 +143,9 @@ private const val CAPTURE_ANTI_SHAKE_DELAY_MS = 180L
 fun ScannerScreen(
     projectId: String,
     replacePageId: String = "",
+    insertAtIndex: Int = -1,
     onClose: () -> Unit,
-    onDoneToEditor: (String) -> Unit,
+    onDoneToEditor: (projectId: String, focusPageId: String) -> Unit,
     onRescanComplete: () -> Unit = onClose,
     viewModel: ScannerViewModel = hiltViewModel(),
 ) {
@@ -156,6 +160,10 @@ fun ScannerScreen(
     var stabilizingTapPos by remember { mutableStateOf<Offset?>(null) }
     val stabilizingProgress = remember { Animatable(0f) }
     var showStabilizingIndicator by remember { mutableStateOf(false) }
+    var focusRingSeq by remember { mutableLongStateOf(0L) }
+    var focusTapPos by remember { mutableStateOf<Offset?>(null) }
+    val focusRingProgress = remember { Animatable(0f) }
+    var showFocusRing by remember { mutableStateOf(false) }
 
     LaunchedEffect(stabilizingSeq) {
         if (stabilizingSeq == 0L) return@LaunchedEffect
@@ -169,6 +177,21 @@ fun ScannerScreen(
             ),
         )
         showStabilizingIndicator = false
+    }
+
+    LaunchedEffect(focusRingSeq) {
+        if (focusRingSeq == 0L) return@LaunchedEffect
+        showFocusRing = true
+        focusRingProgress.snapTo(0f)
+        focusRingProgress.animateTo(
+            targetValue = 1f,
+            animationSpec = tween(
+                durationMillis = 220,
+                easing = FastOutSlowInEasing,
+            ),
+        )
+        delay(550L)
+        showFocusRing = false
     }
 
     // Scanner always sits on dark StudioCanvas (#111315): ensure white status/nav bar icons
@@ -195,19 +218,19 @@ fun ScannerScreen(
     val latestOnDoneToEditor by rememberUpdatedState(onDoneToEditor)
     val latestOnRescanComplete by rememberUpdatedState(onRescanComplete)
 
-    fun navigateDoneToEditor(targetProjectId: String) {
+    fun navigateDoneToEditor(targetProjectId: String, focusPageId: String) {
         exitingToEditor = true
         TorchStrengthHelper.disableTorch(boundCamera)
-        latestOnDoneToEditor(targetProjectId)
+        latestOnDoneToEditor(targetProjectId, focusPageId)
     }
 
-    LaunchedEffect(projectId, replacePageId) {
-        viewModel.bindProject(projectId, replacePageId)
+    LaunchedEffect(projectId, replacePageId, insertAtIndex) {
+        viewModel.bindProject(projectId, replacePageId, insertAtIndex)
     }
 
     LaunchedEffect(viewModel) {
-        viewModel.navigateToEditor.collect { targetProjectId ->
-            navigateDoneToEditor(targetProjectId)
+        viewModel.navigateToEditor.collect { dest ->
+            navigateDoneToEditor(dest.projectId, dest.focusPageId)
         }
     }
 
@@ -482,7 +505,30 @@ fun ScannerScreen(
         }
     }
 
+    fun triggerTapFocus(tapOffset: Offset) {
+        if (uiState.isExiting || uiState.isFlushingSaves || uiState.showExitDialog) return
+        view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+        focusTapPos = tapOffset
+        focusRingSeq++
+        val pv = previewViewRef
+        val cam = boundCamera
+        if (pv != null && cam != null) {
+            runCatching {
+                val point = pv.meteringPointFactory.createPoint(tapOffset.x, tapOffset.y)
+                val action = FocusMeteringAction.Builder(
+                    point,
+                    FocusMeteringAction.FLAG_AF or FocusMeteringAction.FLAG_AE,
+                )
+                    .setAutoCancelDuration(3, TimeUnit.SECONDS)
+                    .build()
+                cam.cameraControl.startFocusAndMetering(action)
+            }
+        }
+    }
+
     val latestTriggerCapture by rememberUpdatedState(::triggerCapture)
+    val latestTriggerTapFocus by rememberUpdatedState(::triggerTapFocus)
+    val latestTapAnywhereToCapture by rememberUpdatedState(uiState.tapAnywhereToCapture)
 
     Box(
         modifier = Modifier
@@ -514,11 +560,11 @@ fun ScannerScreen(
             )
         }
 
-        // Layer 0.5: Tap-to-Capture catcher. Wave 10: only taps INSIDE the visible camera frame
-        // (the FIT_CENTER sensor rect outlined in white) take a photo — taps on the black margins
-        // and HUD space are ignored, so a stray touch while holding the phone no longer fires.
+        // Layer 0.5: Preview tap catcher — only taps INSIDE the visible camera frame
+        // (the FIT_CENTER sensor rect outlined in white) react; taps on black margins/HUD are ignored.
+        // In Capture mode, tapping snaps a photo; in Focus mode, tapping focuses & meters on that spot.
         // Sits beneath all interactive buttons, fallback cards and dialogs so UI controls win.
-        if (uiState.tapAnywhereToCapture) {
+        run {
             val latestFrameAspect by rememberUpdatedState(uiState.previewFrameAspectRatio)
             Box(
                 modifier = Modifier
@@ -533,11 +579,23 @@ fun ScannerScreen(
                                 )
                                 val insideFrame = tapOffset.x in rect.left..rect.right &&
                                     tapOffset.y in rect.top..rect.bottom
-                                if (insideFrame) latestTriggerCapture(tapOffset)
+                                if (insideFrame) {
+                                    if (latestTapAnywhereToCapture) {
+                                        latestTriggerCapture(tapOffset)
+                                    } else {
+                                        latestTriggerTapFocus(tapOffset)
+                                    }
+                                }
                             },
                         )
                     }
-                    .testTag("scanner_tap_anywhere_surface"),
+                    .testTag(
+                        if (uiState.tapAnywhereToCapture) {
+                            "scanner_tap_anywhere_surface"
+                        } else {
+                            "scanner_tap_focus_surface"
+                        },
+                    ),
             )
         }
 
@@ -577,6 +635,18 @@ fun ScannerScreen(
                 progress = stabilizingProgress.value,
                 frameAspectRatio = uiState.previewFrameAspectRatio,
                 modifier = Modifier.fillMaxSize(),
+            )
+        }
+
+        // Tap-to-focus reticle feedback when preview tap is set to Focus mode
+        if (showFocusRing && focusTapPos != null) {
+            FocusReticleOverlay(
+                tapPos = focusTapPos!!,
+                progress = focusRingProgress.value,
+                frameAspectRatio = uiState.previewFrameAspectRatio,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .testTag("scanner_focus_reticle"),
             )
         }
 
@@ -633,6 +703,28 @@ fun ScannerScreen(
                         maxLines = 1,
                     )
                 }
+            } else if (uiState.isInsertMode) {
+                Surface(
+                    shape = CircleShape,
+                    color = YapsColors.PrimaryContainer.copy(alpha = 0.94f),
+                    border = BorderStroke(1.dp, YapsColors.Primary),
+                    modifier = Modifier.testTag("scanner_insert_banner"),
+                ) {
+                    val insertPos = uiState.insertAtIndex + 1
+                    val added = uiState.sessionCapturedPageIds.size + uiState.pendingSaveCount
+                    val label = if (added > 0) {
+                        "Inserting at Page $insertPos (+$added)"
+                    } else {
+                        "Insert at Page $insertPos"
+                    }
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = YapsColors.OnPrimaryContainer,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                        maxLines = 1,
+                    )
+                }
             } else if (uiState.pendingSaveCount > 0) {
                 Row(
                     modifier = Modifier
@@ -669,7 +761,7 @@ fun ScannerScreen(
                         color = if (uiState.tapAnywhereToCapture) {
                             YapsColors.CandidateCyan.copy(alpha = 0.55f)
                         } else {
-                            YapsColors.StudioBorder
+                            YapsColors.CandidateAmber.copy(alpha = 0.65f)
                         },
                         shape = CircleShape,
                     )
@@ -680,15 +772,23 @@ fun ScannerScreen(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 Icon(
-                    imageVector = Icons.Outlined.TouchApp,
+                    imageVector = if (uiState.tapAnywhereToCapture) {
+                        Icons.Outlined.TouchApp
+                    } else {
+                        Icons.Outlined.CenterFocusWeak
+                    },
                     contentDescription = null,
-                    tint = if (uiState.tapAnywhereToCapture) YapsColors.CandidateCyan else YapsColors.StudioMuted,
+                    tint = if (uiState.tapAnywhereToCapture) {
+                        YapsColors.CandidateCyan
+                    } else {
+                        YapsColors.CandidateAmber
+                    },
                     modifier = Modifier.size(13.dp),
                 )
                 Text(
-                    text = if (uiState.tapAnywhereToCapture) "Tap preview: ON" else "Tap preview: OFF",
+                    text = if (uiState.tapAnywhereToCapture) "Tap: Capture" else "Tap: Focus",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (uiState.tapAnywhereToCapture) YapsColors.OnStudio else YapsColors.StudioMuted,
+                    color = YapsColors.OnStudio,
                     maxLines = 1,
                 )
             }
@@ -915,6 +1015,67 @@ private fun AntiShakeStabilizingOverlay(
                 color = YapsColors.CandidateCyan,
                 radius = 3.dp.toPx(),
                 center = center,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FocusReticleOverlay(
+    tapPos: Offset,
+    progress: Float,
+    frameAspectRatio: Float,
+    modifier: Modifier = Modifier,
+) {
+    Canvas(modifier = modifier) {
+        if (size.width <= 1f || size.height <= 1f) return@Canvas
+        val rect = computeFitCenterRect(size.width, size.height, frameAspectRatio)
+        val p = progress.coerceIn(0f, 1f)
+        val startRadius = 38.dp.toPx()
+        val endRadius = 24.dp.toPx()
+        val radius = startRadius + (endRadius - startRadius) * p
+        val tickLen = 6.dp.toPx()
+
+        clipRect(rect.left, rect.top, rect.right, rect.bottom) {
+            drawCircle(
+                color = YapsColors.CandidateAmber.copy(alpha = 0.14f),
+                radius = radius,
+                center = tapPos,
+            )
+            drawCircle(
+                color = YapsColors.CandidateAmber,
+                radius = radius,
+                center = tapPos,
+                style = Stroke(width = 2.dp.toPx()),
+            )
+            // 4 crisp inward focus reticle ticks
+            drawLine(
+                color = Color.White.copy(alpha = 0.9f),
+                start = Offset(tapPos.x, tapPos.y - radius),
+                end = Offset(tapPos.x, tapPos.y - radius + tickLen),
+                strokeWidth = 1.8.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = Color.White.copy(alpha = 0.9f),
+                start = Offset(tapPos.x, tapPos.y + radius),
+                end = Offset(tapPos.x, tapPos.y + radius - tickLen),
+                strokeWidth = 1.8.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = Color.White.copy(alpha = 0.9f),
+                start = Offset(tapPos.x - radius, tapPos.y),
+                end = Offset(tapPos.x - radius + tickLen, tapPos.y),
+                strokeWidth = 1.8.dp.toPx(),
+                cap = StrokeCap.Round,
+            )
+            drawLine(
+                color = Color.White.copy(alpha = 0.9f),
+                start = Offset(tapPos.x + radius, tapPos.y),
+                end = Offset(tapPos.x + radius - tickLen, tapPos.y),
+                strokeWidth = 1.8.dp.toPx(),
+                cap = StrokeCap.Round,
             )
         }
     }

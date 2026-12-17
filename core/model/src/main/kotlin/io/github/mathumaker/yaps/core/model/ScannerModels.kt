@@ -1043,6 +1043,7 @@ data class AppSettings(
     val defaultTorchMode: String = TorchMode.AUTO.name,
     val prewarmCropsDuringScan: Boolean = true,
     val showPerspectiveGrid: Boolean = true,
+    val cropCornerAutoZoom: Boolean = true,
     val edgeSnapHapticsEnabled: Boolean = true,
     val defaultFingerMethod: FingerRemovalMethod = FingerRemovalMethod.FAST_PAPER_FILL,
     val hardwareAccelerationEnabled: Boolean = true,

@@ -290,6 +290,7 @@ class EditorViewModel @Inject constructor(
                 _uiState.update { state ->
                     state.copy(
                         showPerspectiveGrid = settings.showPerspectiveGrid,
+                        cropCornerAutoZoom = settings.cropCornerAutoZoom,
                         edgeSnapHapticsEnabled = settings.edgeSnapHapticsEnabled,
                         selectedFingerMethod = if (userSelectedFingerMethod) {
                             state.selectedFingerMethod
@@ -2069,6 +2070,14 @@ class EditorViewModel @Inject constructor(
                 "Deleted ${toDelete.size} ${if (toDelete.size == 1) "page" else "pages"} (recoverable)",
             )
         }
+    }
+
+    override fun onOpenPageInFilters(pageId: String) {
+        val pages = _uiState.value.activePages
+        val idx = pages.indexOfFirst { it.pageId == pageId }
+        if (idx < 0) return
+        onPageSelected(idx)
+        selectTab(EditTab.FILTERS)
     }
 
     // ---- ExportTabCallbacks ----

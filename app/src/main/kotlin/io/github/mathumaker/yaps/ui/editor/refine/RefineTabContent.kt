@@ -42,9 +42,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
+import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.FilterCenterFocus
-import androidx.compose.material.icons.outlined.WbSunny
-import androidx.compose.material.icons.rounded.AutoFixNormal
 import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -99,6 +98,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -418,7 +418,6 @@ fun RefineTabContent(
     var pendingSwitchDirection by remember { mutableIntStateOf(0) }
     var zoomInspectBitmap by remember { mutableStateOf<Bitmap?>(null) }
     val refineZoomState = remember { ZoomInspectState() }
-    var comingSoonNotice by remember { mutableStateOf<String?>(null) }
     val coroutineScope = rememberCoroutineScope()
     val density = LocalDensity.current
 
@@ -459,14 +458,6 @@ fun RefineTabContent(
     // the effect above and silently undo a Brush -> none (scroll mode) toggle.)
     LaunchedEffect(state.fingerReviewBatchMode) {
         if (state.fingerReviewBatchMode) batchPaintTool = BatchPaintTool.BRUSH
-    }
-
-    // Transient auto-dismiss for future tool notices
-    LaunchedEffect(comingSoonNotice) {
-        if (comingSoonNotice != null) {
-            delay(1300L)
-            comingSoonNotice = null
-        }
     }
 
     // Keep brush-size circle preview visible throughout slider drag & fade out cleanly after release
@@ -756,11 +747,10 @@ fun RefineTabContent(
                 }
             }
 
-            // Coming soon notice for future Refine tools (De-glare / Creases), plus the persistent
-            // Wave 10 "scroll mode" hint while no paint tool is selected in Multi-Page edit.
+            // Persistent Wave 10 "scroll mode" hint while no paint tool is selected in Multi-Page edit.
             val scrollModeActive = state.fingerReviewBatchMode && batchPaintTool == BatchPaintTool.NONE
             androidx.compose.animation.AnimatedVisibility(
-                visible = comingSoonNotice != null || scrollModeActive,
+                visible = scrollModeActive,
                 enter = fadeIn(),
                 exit = fadeOut(),
                 modifier = Modifier
@@ -773,7 +763,7 @@ fun RefineTabContent(
                     border = BorderStroke(1.dp, YapsColors.StudioBorder),
                 ) {
                     Text(
-                        text = comingSoonNotice ?: "👆 Scroll mode: swipe freely, tap Brush/Eraser to paint",
+                        text = "👆 Scroll mode: swipe freely, tap Brush/Eraser to paint",
                         style = MaterialTheme.typography.labelSmall,
                         color = YapsColors.OnStudio,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
@@ -965,7 +955,7 @@ fun RefineTabContent(
                 )
             }
 
-            // 3-Column Refine Tool Dock (Finger Remove / De-glare / Creases)
+            // 3-Column Refine Tool Dock (Finger Remove / Isolate Content / Delete)
             val maskWorkspaceOpen = state.fingerEditActive || state.fingerReviewBatchMode
             RefineBottomToolDock(
                 fingerRemoveActive = maskWorkspaceOpen && maskLayer == MaskLayer.FINGERS,
@@ -982,11 +972,9 @@ fun RefineTabContent(
                 onIsolateLongPress = {
                     if (!maskWorkspaceOpen) batchConfirmLayer = MaskLayer.CONTENT
                 },
-                onDeglareTap = {
-                    comingSoonNotice = "De-glare refinement coming soon"
-                },
-                onCreasesTap = {
-                    comingSoonNotice = "Crease flattening coming soon"
+                deleteEnabled = !maskWorkspaceOpen,
+                onDeleteTap = {
+                    if (!maskWorkspaceOpen) callbacks.onSoftDeletePage(activePage.pageId)
                 },
             )
         }
@@ -2113,14 +2101,14 @@ private fun RefineBottomToolDock(
     isolateActive: Boolean,
     onIsolateTap: () -> Unit,
     onIsolateLongPress: () -> Unit,
-    onDeglareTap: () -> Unit,
-    onCreasesTap: () -> Unit,
+    deleteEnabled: Boolean,
+    onDeleteTap: () -> Unit,
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // 1. Finger Remove (Tap = single page, Long-Press = Batch Finger Review across all pages!)
@@ -2133,7 +2121,7 @@ private fun RefineBottomToolDock(
                     onClick = onFingerRemoveTap,
                     onLongClick = onFingerRemoveLongPress,
                 )
-                .padding(vertical = 6.dp)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
                 .testTag("refine_tool_finger_remove"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -2148,7 +2136,10 @@ private fun RefineBottomToolDock(
                 text = "Finger Remove",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (fingerRemoveActive) YapsColors.Danger else YapsColors.OnStudio,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
@@ -2163,7 +2154,7 @@ private fun RefineBottomToolDock(
                     onClick = onIsolateTap,
                     onLongClick = onIsolateLongPress,
                 )
-                .padding(vertical = 6.dp)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
                 .testTag("refine_tool_isolate_content"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -2178,57 +2169,39 @@ private fun RefineBottomToolDock(
                 text = "Isolate Content",
                 style = MaterialTheme.typography.labelSmall,
                 color = if (isolateActive) YapsColors.Danger else YapsColors.OnStudio,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
 
-        // 3. De-glare (Future slot)
+        // 3. Delete active page (soft delete; original kept in storage)
+        val deleteTint = if (deleteEnabled) YapsColors.Danger else YapsColors.StudioMuted.copy(alpha = 0.45f)
         Column(
             modifier = Modifier
                 .weight(1f)
                 .clip(RoundedCornerShape(6.dp))
-                .clickable(role = Role.Button, onClick = onDeglareTap)
-                .padding(vertical = 6.dp)
-                .testTag("refine_tool_deglare"),
+                .clickable(enabled = deleteEnabled, role = Role.Button, onClick = onDeleteTap)
+                .padding(horizontal = 4.dp, vertical = 6.dp)
+                .testTag("refine_tool_delete"),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
             Icon(
-                imageVector = Icons.Outlined.WbSunny,
-                contentDescription = "De-glare",
-                tint = YapsColors.StudioMuted,
+                imageVector = Icons.Outlined.Delete,
+                contentDescription = "Delete page",
+                tint = deleteTint,
                 modifier = Modifier.size(20.dp),
             )
             Text(
-                text = "De-glare",
+                text = "Delete",
                 style = MaterialTheme.typography.labelSmall,
-                color = YapsColors.StudioMuted,
+                color = deleteTint,
+                textAlign = TextAlign.Center,
                 maxLines = 1,
-            )
-        }
-
-        // 4. Creases (Future slot)
-        Column(
-            modifier = Modifier
-                .weight(1f)
-                .clip(RoundedCornerShape(6.dp))
-                .clickable(role = Role.Button, onClick = onCreasesTap)
-                .padding(vertical = 6.dp)
-                .testTag("refine_tool_creases"),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Rounded.AutoFixNormal,
-                contentDescription = "Creases",
-                tint = YapsColors.StudioMuted,
-                modifier = Modifier.size(20.dp),
-            )
-            Text(
-                text = "Creases",
-                style = MaterialTheme.typography.labelSmall,
-                color = YapsColors.StudioMuted,
-                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

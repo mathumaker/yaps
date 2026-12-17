@@ -224,17 +224,23 @@ private fun YapsNavGraph(
                     type = NavType.StringType
                     defaultValue = ""
                 },
+                navArgument("insertAt") {
+                    type = NavType.IntType
+                    defaultValue = -1
+                },
             ),
         ) { backStackEntry ->
             val projectId = backStackEntry.arguments?.getString("projectId").orEmpty()
             val replacePageId = backStackEntry.arguments?.getString("replacePageId").orEmpty()
+            val insertAt = backStackEntry.arguments?.getInt("insertAt") ?: -1
             ScannerScreen(
                 projectId = projectId,
                 replacePageId = replacePageId,
+                insertAtIndex = insertAt,
                 onClose = { navController.popBackStack() },
-                onDoneToEditor = { pid ->
+                onDoneToEditor = { pid, focusPageId ->
                     navController.navigate(
-                        YapsRoutes.editor(projectId = pid, tab = EditTab.CROP.name),
+                        YapsRoutes.editor(projectId = pid, tab = EditTab.CROP.name, pageId = focusPageId),
                     ) {
                         popUpTo(backStackEntry.destination.id) { inclusive = true }
                     }
@@ -274,6 +280,11 @@ private fun YapsNavGraph(
                 },
                 onBackToScanner = { pid ->
                     navController.navigate(YapsRoutes.scanner(pid)) {
+                        popUpTo(backStackEntry.destination.id) { inclusive = true }
+                    }
+                },
+                onInsertAtScanner = { pid, insertAt ->
+                    navController.navigate(YapsRoutes.scanner(pid, insertAt = insertAt)) {
                         popUpTo(backStackEntry.destination.id) { inclusive = true }
                     }
                 },

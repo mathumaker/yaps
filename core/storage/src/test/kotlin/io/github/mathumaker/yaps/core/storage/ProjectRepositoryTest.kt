@@ -276,6 +276,37 @@ class ProjectRepositoryTest {
     }
 
     @Test
+    fun addSourceFiles_withInsertAtIndex_insertsInOrderAndReindexesActivePages() = runTest {
+        val project = repository.createProject("Insert Order Scan")
+        fun jpeg(name: String) = File(tempFolder.root, name).apply {
+            writeBytes(createMinimalValidJpeg(1600, 1200))
+        }
+        val p1 = repository.addSourceFile(project.projectId, jpeg("p1.jpg"), "jpg", CaptureOrigin.CAMERA, 1600, 1200)
+        val p2 = repository.addSourceFile(project.projectId, jpeg("p2.jpg"), "jpg", CaptureOrigin.CAMERA, 1600, 1200)
+        val p3 = repository.addSourceFile(project.projectId, jpeg("p3.jpg"), "jpg", CaptureOrigin.CAMERA, 1600, 1200)
+
+        val inserted = repository.addSourceFiles(
+            projectId = project.projectId,
+            items = listOf(
+                SourceCaptureInput(jpeg("insA.jpg"), "jpg", CaptureOrigin.CAMERA, 1600, 1200),
+                SourceCaptureInput(jpeg("insB.jpg"), "jpg", CaptureOrigin.CAMERA, 1600, 1200),
+            ),
+            insertAtIndex = 1,
+        )
+
+        assertThat(inserted.map { it.order }).containsExactly(1, 2).inOrder()
+        val active = repository.loadManifest(project.projectId)!!.activePages()
+        assertThat(active.map { it.pageId }).containsExactly(
+            p1.pageId,
+            inserted[0].pageId,
+            inserted[1].pageId,
+            p2.pageId,
+            p3.pageId,
+        ).inOrder()
+        assertThat(active.map { it.order }).containsExactly(0, 1, 2, 3, 4).inOrder()
+    }
+
+    @Test
     fun thousandPlusPageManifest_persistsAndReloadsAccurately() = runTest {
         val project = repository.createProject("Encyclopedia 1200 Pages")
         val pageCount = 1200
